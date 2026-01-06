@@ -152,6 +152,21 @@ function applyTitleAnimations(){
     } else {
       window.__wowInstance.sync && window.__wowInstance.sync();
     }
+/* ---- UI: mensajes en DOM ---- */
+function showToastMessage(text, delay = 3000) {
+  const toastEl = document.getElementById("welcomeToast");
+  const msgEl = document.getElementById("welcomeToastMsg");
+  if (!toastEl || !msgEl || typeof bootstrap === "undefined") return;
+
+  msgEl.textContent = text;
+  const toast = bootstrap.Toast.getOrCreateInstance(toastEl, { delay });
+  toast.show();
+}
+
+/* ---- DEBUG (para no usar consola en la entrega) ---- */
+const DEBUG = false;
+const debugLog = (...args) => { if (DEBUG) console.log(...args); };
+
 
     // Forzar animación para elementos ya en viewport 
     requestAnimationFrame(()=>{
@@ -403,13 +418,6 @@ if (searchForm) {
 }
 
 
-// Pequeña demo de ciclo do...while
-let demoCount = 0;
-do {
-  console.log(`Demostración de inicialización (${demoCount + 1})`);
-  demoCount++;
-} while (demoCount < 1);
-
 /* ---- FUNCIÓN ---- */
 function Sumar(a, b) {
   return a + b;
@@ -426,10 +434,28 @@ const productsById = {};
 for (let p of products) {
   productsById[p.id] = p;
 }
-console.log("Diccionario de productos generado:", productsById);
 
-/* ---- CARRITO ---- */
-let cart = [];
+
+
+/* ---- CARRITO (persistente) ---- */
+const CART_LS_KEY = "pb_cart_v1";
+
+function loadCart() {
+  try {
+    const raw = localStorage.getItem(CART_LS_KEY);
+    const data = raw ? JSON.parse(raw) : [];
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCart() {
+  localStorage.setItem(CART_LS_KEY, JSON.stringify(cart));
+}
+
+let cart = loadCart();
+
 
 /* ---- AGREGAR PRODUCTO ---- */
 function addToCart(prod) {
@@ -511,14 +537,11 @@ function updateCart() {
   if (subtotal >= UMBRAL_MAYOR) {
     descuento = subtotal * tasaDesc10;
     totalFinal = subtotal - descuento;
-    console.log("Descuento 10% aplicado");
   } else if (subtotal >= UMBRAL_MENOR) {
     descuento = subtotal * tasaDesc5;
     totalFinal = subtotal - descuento;
-    console.log("Descuento 5% aplicado (superó $15.000)");
-  } else {
-    console.log("Sin descuento aplicado.");
-  }
+  } 
+
 
   // Pintar Subtotal / Descuento / Total
   if (summary.subtotalEl) summary.subtotalEl.textContent = "$ " + subtotal.toLocaleString('es-AR');
@@ -526,6 +549,10 @@ function updateCart() {
   if (summary.discountRow) summary.discountRow.classList.toggle('d-none', descuento <= 0);
 
   if (total) total.textContent = "$ " + totalFinal.toLocaleString('es-AR');
+
+  saveCart();
+
+
 }
 
 /* ---- Delegación click: Agregar al carrito ---- */
@@ -543,7 +570,7 @@ document.addEventListener('click', (e)=>{
 document.getElementById('btnClearCart')?.addEventListener('click', ()=>{
   cart = [];
   updateCart();
-  alert("🗑️ Carrito vaciado correctamente");
+  showToastMessage("🗑️ Carrito vaciado correctamente");
 });
 
 /* ---- Al abrir el carrito: mostrar alerta de descuento si corresponde ---- */
@@ -562,7 +589,7 @@ let _discountAlertShown = false;
     else if (subtotal >= UMBRAL_MENOR) porcentaje = 5;
 
     if (porcentaje > 0 && !_discountAlertShown) {
-      alert(`🎉 ¡Felicitaciones! Obtuviste un ${porcentaje}% de descuento en tu compra.`);
+      showToastMessage(`🎉 ¡Felicitaciones! Obtuviste un ${porcentaje}% de descuento en tu compra.`);
       _discountAlertShown = true;
     }
   });
@@ -648,10 +675,11 @@ ${direccionBloque}
 }
 
 function checkoutViaWhatsApp(){
-  if (cart.length === 0) { alert('Tu carrito está vacío.'); return; }
+  if (cart.length === 0) { showToastMessage("Tu carrito está vacío.");
+ return; }
 
   const result = buildWhatsAppMessageOrError();
-  if (result.error) { alert(result.error); return; }
+  if (result.error) { showToastMessage(result.error); return; }
 
   const primary  = `https://wa.me/${WHATSAPP_PHONE}?text=${result.text}`;
   const fallback = `https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${result.text}`;
@@ -696,7 +724,6 @@ document.getElementById('checkoutForm')?.addEventListener('submit', (e) => {
       alert(
         `Gracias por visitarnos, ${nombre}. ¡Explorá nuestros productos y encontrá tu próxima fragancia favorita!`
       );
-      console.log("Cliente:", nombre);
     };
 
     const showToast = (nombre) => {
@@ -752,7 +779,6 @@ document.getElementById('checkoutForm')?.addEventListener('submit', (e) => {
       sessionStorage.setItem("pb_welcome_seen", "1");
       sessionStorage.setItem("pb_welcome_done", "1");
       showToast(savedName);
-      console.log("Cliente:", savedName);
       return;
     }
 
@@ -841,8 +867,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
       currentFilters.aroma = item.dataset.aroma;
       renderPerfumeria(currentFilters);
     });
-    
-    document.getElementById("btnSimulador")?.addEventListener("click", simuladorDOM);
+
 
   });
 
@@ -851,6 +876,64 @@ document.addEventListener('DOMContentLoaded', ()=>{
   renderCarouselSimple('row-cuidados',   productosCuidados);
   renderCarouselSimple('row-maquillaje', productosMaquillaje);
   renderCarouselSimple('row-regalos',    productosRegalos);
+
+    // ---- Simulador DOM: UI sin prompt (inyecta input + botones) ----
+  (function initSimuladorUI(){
+    const btn = document.getElementById("btnSimulador");
+    const box = btn?.closest(".p-3");
+    if (!btn || !box) return;
+
+    // Evitar duplicados si recarga 
+    if (document.getElementById("simuladorInput")) return;
+
+    const input = document.createElement("input");
+    input.id = "simuladorInput";
+    input.className = "form-control form-control-sm mt-2";
+    input.placeholder = "Ej: kaiak, luna, essencial...";
+    input.setAttribute("aria-label", "Buscar producto en el simulador");
+
+    const row = document.createElement("div");
+    row.className = "d-flex gap-2 mt-2";
+
+    const btnBuscar = document.createElement("button");
+    btnBuscar.type = "button";
+    btnBuscar.className = "btn btn-brand btn-sm";
+    btnBuscar.textContent = "Buscar";
+
+    const btnLimpiar = document.createElement("button");
+    btnLimpiar.type = "button";
+    btnLimpiar.className = "btn btn-outline-brand btn-sm";
+    btnLimpiar.textContent = "Limpiar";
+
+    row.appendChild(btnBuscar);
+    row.appendChild(btnLimpiar);
+
+    // Insertar debajo del botón existente
+    btn.insertAdjacentElement("afterend", input);
+    input.insertAdjacentElement("afterend", row);
+
+    const run = () => simuladorDOM(input.value);
+
+    // Botón original ya no “pide prompt”, ahora ejecuta la búsqueda
+    btn.addEventListener("click", run);
+    btnBuscar.addEventListener("click", run);
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        run();
+      }
+    });
+
+    btnLimpiar.addEventListener("click", () => {
+      input.value = "";
+      const msg = document.getElementById("simuladorMensaje");
+      const list = document.getElementById("simuladorResultados");
+      if (msg) msg.textContent = "Aún no se realizó ninguna búsqueda.";
+      if (list) list.innerHTML = "";
+    });
+  })();
+
 });
 
 
@@ -884,13 +967,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
   );
 })();
 
-/*
-   CONSIGNA: find / filter / map (IVA)
-  */
-
-(function consignaFindFilterMap() {
-
-  // Array general de productos
+/* ---- CONSIGNA ARRAYS (find / filter / map) SIN PROMPT ---- */
+(function consignaArraysDOM() {
   const productosAll = [
     ...products,
     ...productosCuidados,
@@ -898,95 +976,174 @@ document.addEventListener('DOMContentLoaded', ()=>{
     ...productosRegalos
   ];
 
-  /* ----FIND ---*/
-  function buscarProductoPorId() {
-    const id = (prompt(
-      "BUSCAR PRODUCTO (find)\nIngresá un ID de producto\nEj: pf1, kr1, cd1, mq1, rg1"
-    ) || "").trim();
+  const IVA = 0.21;
 
-    if (!id) return;
+  function setMsg(text) {
+    const msg = document.getElementById("simuladorMensaje");
+    if (msg) msg.textContent = text;
+  }
 
-    const encontrado = productosAll.find(p => p.id === id);
+  function clearList() {
+    const list = document.getElementById("simuladorResultados");
+    if (list) list.innerHTML = "";
+  }
 
-    if (encontrado) {
-      alert(
-        `Producto encontrado ✅\n\n` +
-        `Nombre: ${encontrado.name}\n` +
-        `Precio: $ ${Number(encontrado.price || 0).toLocaleString('es-AR')}`
-      );
-      console.log("find → producto encontrado:", encontrado);
-    } else {
-      alert("❌ No se encontró ningún producto con ese ID");
-      console.log("find → no encontrado. ID:", id);
+  function renderList(items, limit = 8) {
+    const list = document.getElementById("simuladorResultados");
+    if (!list) return;
+    list.innerHTML = "";
+
+    items.slice(0, limit).forEach((p) => {
+      const li = document.createElement("li");
+      li.className = "list-group-item d-flex justify-content-between";
+      li.innerHTML = `<span>${p.name || "Sin nombre"}</span><span>$ ${Number(p.price || 0).toLocaleString("es-AR")}</span>`;
+      list.appendChild(li);
+    });
+  }
+
+  function runFindById(id) {
+    const cleanId = (id || "").trim();
+    clearList();
+
+    if (!cleanId) {
+      setMsg("Ingresá un ID para buscar.");
+      showToastMessage("Ingresá un ID (ej: pf1, kr1, cd1, mq1, rg1).");
+      return;
     }
+
+    const found = productosAll.find(p => p.id === cleanId);
+
+    if (!found) {
+      setMsg("No se encontró ningún producto con ese ID.");
+      showToastMessage("No se encontró ningún producto con ese ID.");
+      return;
+    }
+
+    setMsg("Producto encontrado ✅");
+    renderList([found], 1);
   }
 
-  /* ---FILTER ---*/
-  function filtrarPorNombre() {
-    const texto = (prompt(
-      "FILTRAR PRODUCTOS (filter)\nIngresá una palabra para buscar en el nombre:"
-    ) || "").trim().toLowerCase();
+  function runFilterByName(texto) {
+    const q = (texto || "").trim().toLowerCase();
+    clearList();
 
-    if (!texto) return;
+    if (!q) {
+      setMsg("Ingresá una palabra para filtrar por nombre.");
+      showToastMessage("Ingresá una palabra para filtrar.");
+      return;
+    }
 
-    const filtrados = productosAll.filter(p =>
-      (p.name || "").toLowerCase().includes(texto)
+    const filtered = productosAll.filter(p =>
+      (p.name || "").toLowerCase().includes(q)
     );
 
-    alert(
-      `Productos encontrados: ${filtrados.length}\n` +
-      `Mirá la consola para ver el detalle`
-    );
-    console.log("filter → resultados:", filtrados);
+    if (filtered.length === 0) {
+      setMsg("No hubo coincidencias con ese texto.");
+      showToastMessage("No se encontraron productos con ese texto.");
+      return;
+    }
+
+    setMsg(`Filtrado: ${filtered.length} producto(s) encontrado(s).`);
+    renderList(filtered, 8);
   }
 
-  /* ----MAP (IVA) --- */
-  function aplicarIVA() {
-    const IVA = 0.21;
+  function runMapIVA() {
+    clearList();
 
     const productosConIVA = productosAll.map(p => ({
       ...p,
       price: Math.round(Number(p.price || 0) * (1 + IVA))
     }));
 
-    alert(
-      "Precios actualizados con IVA 21% ✅\n" +
-      "Compará arrays en la consola"
-    );
+    setMsg("Precios con IVA 21% (map) ✅ (mostrando ejemplo)");
+    showToastMessage("IVA 21% aplicado (map).");
 
-    console.log("map → productos originales (ejemplo):", productosAll.slice(0, 5));
-    console.log("map → productos con IVA (ejemplo):", productosConIVA.slice(0, 5));
+    renderList(productosConIVA, 8);
   }
 
-  /* ---MENÚ DEMO --- */
-  function menuConsigna() {
-    const opcion = (prompt(
-      "CONSIGNA ARRAYS\n\n" +
-      "1) Buscar producto por ID (find)\n" +
-      "2) Filtrar productos por nombre (filter)\n" +
-      "3) Crear nuevo array con IVA 21% (map)\n" +
-      "0) Salir\n\n" +
-      "Elegí una opción:"
-    ) || "").trim();
+  function initConsignaUI() {
+    const box = document.getElementById("btnSimulador")?.closest(".p-3");
+    if (!box) return;
 
-    if (opcion === "1") buscarProductoPorId();
-    else if (opcion === "2") filtrarPorNombre();
-    else if (opcion === "3") aplicarIVA();
+    // evitar duplicados
+    if (document.getElementById("consignaArraysPanel")) return;
+
+    const panel = document.createElement("div");
+    panel.id = "consignaArraysPanel";
+    panel.className = "mt-3 pt-3 border-top";
+
+    panel.innerHTML = `
+      <h4 class="h6 mb-2">Consigna Arrays (find / filter / map)</h4>
+
+      <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-4">
+          <label class="form-label small mb-1" for="consignaAction">Acción</label>
+          <select id="consignaAction" class="form-select form-select-sm">
+            <option value="find">Find: buscar por ID</option>
+            <option value="filter">Filter: filtrar por nombre</option>
+            <option value="map">Map: aplicar IVA 21%</option>
+          </select>
+        </div>
+
+        <div class="col-12 col-md-5">
+          <label class="form-label small mb-1" for="consignaInput">Dato</label>
+          <input id="consignaInput" class="form-control form-control-sm" placeholder="ID (pf1) o palabra (kaiak)...">
+          <div class="form-text">Para “Map” no hace falta completar nada.</div>
+        </div>
+
+        <div class="col-12 col-md-3 d-grid">
+          <button id="consignaRun" type="button" class="btn btn-brand btn-sm">Ejecutar</button>
+        </div>
+      </div>
+    `;
+
+    box.appendChild(panel);
+
+    const actionEl = document.getElementById("consignaAction");
+    const inputEl = document.getElementById("consignaInput");
+    const runBtn = document.getElementById("consignaRun");
+
+    const updatePlaceholder = () => {
+      const a = actionEl.value;
+      if (a === "find") inputEl.placeholder = "Ej: pf1, kr1, cd1, mq1, rg1";
+      if (a === "filter") inputEl.placeholder = "Ej: kaiak, luna, gloss...";
+      if (a === "map") inputEl.placeholder = "No hace falta completar";
+    };
+
+    actionEl.addEventListener("change", updatePlaceholder);
+    updatePlaceholder();
+
+    const run = () => {
+      const a = actionEl.value;
+      const v = inputEl.value;
+
+      if (a === "find") runFindById(v);
+      else if (a === "filter") runFilterByName(v);
+      else if (a === "map") runMapIVA();
+    };
+
+    runBtn.addEventListener("click", run);
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        run();
+      }
+    });
   }
 
-  // Exponer función para ejecutarla cuando se quiera
-  window.consignaArrays = menuConsigna;
+  document.addEventListener("DOMContentLoaded", initConsignaUI);
+    updateCart(); // pinta el carrito cargado desde localStorage
 
 })();
+
+
 
 /* 
    OBJETOS + DOM
 */
 
-function simuladorDOM() {
-  const texto = (prompt("Ingresá una palabra para buscar productos:") || "")
-    .trim()
-    .toLowerCase();
+function simuladorDOM(query) {
+  const texto = (query || "").trim().toLowerCase();
 
   const mensaje = document.getElementById("simuladorMensaje");
   const lista = document.getElementById("simuladorResultados");
@@ -994,8 +1151,14 @@ function simuladorDOM() {
 
   lista.innerHTML = "";
 
+  if (!texto) {
+    mensaje.textContent = "Escribí algo para buscar productos.";
+    showToastMessage("Ingresá una palabra para buscar.");
+    return;
+  }
+
   const resultados = products.filter(p =>
-    p.name.toLowerCase().includes(texto)
+    (p.name || "").toLowerCase().includes(texto)
   );
 
   if (resultados.length === 0) {
@@ -1009,10 +1172,10 @@ function simuladorDOM() {
 
   mensaje.textContent = `Se encontraron ${resultados.length} productos.`;
 
-  resultados.slice(0, 5).forEach(p => {
+  resultados.slice(0, 8).forEach(p => {
     const li = document.createElement("li");
     li.className = "list-group-item d-flex justify-content-between";
-    li.innerHTML = `<span>${p.name}</span><span>$ ${p.price}</span>`;
+    li.innerHTML = `<span>${p.name}</span><span>$ ${Number(p.price || 0).toLocaleString("es-AR")}</span>`;
     lista.appendChild(li);
   });
 }
