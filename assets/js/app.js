@@ -1,3 +1,27 @@
+// ===== Toast helper (Toastify)
+function showToast(text, type = "info") {
+  const styles = {
+    success: {
+      background: "linear-gradient(to right, #00b09b, #96c93d)",
+    },
+    info: {
+      background: "linear-gradient(to right, #7b4397, #dc2430)",
+    },
+    error: {
+      background: "linear-gradient(to right, #ff416c, #ff4b2b)",
+    },
+  };
+
+  Toastify({
+    text: text,
+    duration: 5000,
+    gravity: "top",
+    position: "right",
+    close: true,
+    style: styles[type] || styles.info,
+  }).showToast();
+}
+
 /* ---- DATA ---- */
 /* PERFUMERÍA (con subcarpetas) */
 
@@ -83,13 +107,36 @@ const productosMasculina = [
 ];
 
 // ---- UNIÓN PERFUMERÍA (femenina + masculina) ----
-const products = [
+let products = [
   ...productosFrescor,
   ...productosKriska,
   ...productosHumorFem,
   ...productosLuna,
   ...productosMasculina,
 ];
+
+// ===============================
+// Carga asincrónica de productos (JSON) - Proyecto Final
+// ===============================
+async function loadProductsFromJSON(){
+  try {
+    const res = await fetch("assets/data/products.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (Array.isArray(data) && data.length) {
+      products = data;
+      // Re-render sin romper nada
+      if (typeof renderPerfumeria === "function") {
+        try { renderPerfumeria(); } catch {}
+      }
+    }
+  } catch {
+    // fallback: se mantiene el array original (por si abren con file://)
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => { loadProductsFromJSON(); });
+
 
 const SUBCAT_ORDER = ['Kaiak','Essencial','Kriska','Luna','Humor','Homem','Frescor'];
 const currentFilters = { subcat:'*', aroma:'*' };
@@ -226,7 +273,9 @@ function renderPerfumeria({ subcat='*', aroma='*' } = {}){
   if (!Array.isArray(products)) {
     console.error('products no está definido o no es un array', products);
     container.innerHTML = '<p class="text-danger">No se pudo cargar perfumería.</p>';
-    return;
+    
+  showToast("🚨 Ocurrió un error. Intentá nuevamente", "error");
+return;
   }
 
   let list = products.filter(p => p.category === 'perfumeria');
@@ -274,6 +323,11 @@ function renderPerfumeria({ subcat='*', aroma='*' } = {}){
       </div>
     `;
   }).join('') || '<p class="text-muted">No hay productos para el filtro seleccionado.</p>';
+
+  if (container && container.innerHTML && container.innerHTML.includes("No hay productos para el filtro seleccionado")) {
+    showToast("🔍 No se encontraron productos", "info");
+  }
+
 
   // Inicializar cada fila Swiper
   ordered.forEach(key => initSwiperForRow(`row-${slug(key)}`, { loop:false }));
@@ -467,7 +521,7 @@ function addToCart(prod) {
   } else {
     cart.push({ id: prod.id, name: prod.name || "Producto sin nombre", price: prod.price || 0, qty: 1 });
   }
-  console.log(`Producto agregado: ${prod.name}`);
+  showToast("🛒 Producto agregado al carrito", "success");
   updateCart();
 }
 
@@ -522,7 +576,12 @@ function updateCart() {
     subtotal = Sumar(subtotal, item.price * item.qty);
     list.innerHTML += `
       <li class="list-group-item d-flex justify-content-between align-items-center">
-        ${item.name} x${item.qty}
+        ${item.name} · x${item.qty}
+        <div class="btn-group btn-group-sm ms-2" role="group" aria-label="Controles de cantidad">
+          <button type="button" class="btn btn-outline-secondary" data-qty="-1" data-id="${item.id}" aria-label="Restar 1">−</button>
+          <button type="button" class="btn btn-outline-secondary" data-qty="+1" data-id="${item.id}" aria-label="Sumar 1">+</button>
+          <button type="button" class="btn btn-outline-danger" data-remove="${item.id}" aria-label="Eliminar producto">🗑️</button>
+        </div>
         <span>$ ${Number(item.price * item.qty).toLocaleString('es-AR')}</span>
       </li>`;
   }
@@ -570,7 +629,7 @@ document.addEventListener('click', (e)=>{
 document.getElementById('btnClearCart')?.addEventListener('click', ()=>{
   cart = [];
   updateCart();
-  showToastMessage("🗑️ Carrito vaciado correctamente");
+  showToast("🧹 Carrito vacío", "info");
 });
 
 /* ---- Al abrir el carrito: mostrar alerta de descuento si corresponde ---- */
@@ -675,16 +734,19 @@ ${direccionBloque}
 }
 
 function checkoutViaWhatsApp(){
-  if (cart.length === 0) { showToastMessage("Tu carrito está vacío.");
- return; }
+  if (cart.length === 0) {
+  showToast("⚠️ No hay productos en el carrito", "error");
+  return;
+}
 
   const result = buildWhatsAppMessageOrError();
-  if (result.error) { showToastMessage(result.error); return; }
+  if (result.error) { showToast("🚨 Ocurrió un error. Intentá nuevamente", "error"); return; }
 
   const primary  = `https://wa.me/${WHATSAPP_PHONE}?text=${result.text}`;
   const fallback = `https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${result.text}`;
 
   // intento abrir en nueva pestaña; si el bloqueador lo impide, redirijo en la misma
+  showToast("✅ Compra realizada con éxito", "success");
   const win = window.open(primary, '_blank', 'noopener,noreferrer');
   if (!win) window.location.href = fallback;
 }
@@ -878,63 +940,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   renderCarouselSimple('row-regalos',    productosRegalos);
 
     // ---- Simulador DOM: UI sin prompt (inyecta input + botones) ----
-  (function initSimuladorUI(){
-    const btn = document.getElementById("btnSimulador");
-    const box = btn?.closest(".p-3");
-    if (!btn || !box) return;
-
-    // Evitar duplicados si recarga 
-    if (document.getElementById("simuladorInput")) return;
-
-    const input = document.createElement("input");
-    input.id = "simuladorInput";
-    input.className = "form-control form-control-sm mt-2";
-    input.placeholder = "Ej: kaiak, luna, essencial...";
-    input.setAttribute("aria-label", "Buscar producto en el simulador");
-
-    const row = document.createElement("div");
-    row.className = "d-flex gap-2 mt-2";
-
-    const btnBuscar = document.createElement("button");
-    btnBuscar.type = "button";
-    btnBuscar.className = "btn btn-brand btn-sm";
-    btnBuscar.textContent = "Buscar";
-
-    const btnLimpiar = document.createElement("button");
-    btnLimpiar.type = "button";
-    btnLimpiar.className = "btn btn-outline-brand btn-sm";
-    btnLimpiar.textContent = "Limpiar";
-
-    row.appendChild(btnBuscar);
-    row.appendChild(btnLimpiar);
-
-    // Insertar debajo del botón existente
-    btn.insertAdjacentElement("afterend", input);
-    input.insertAdjacentElement("afterend", row);
-
-    const run = () => simuladorDOM(input.value);
-
-    // Botón original ya no “pide prompt”, ahora ejecuta la búsqueda
-    btn.addEventListener("click", run);
-    btnBuscar.addEventListener("click", run);
-
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        run();
-      }
-    });
-
-    btnLimpiar.addEventListener("click", () => {
-      input.value = "";
-      const msg = document.getElementById("simuladorMensaje");
-      const list = document.getElementById("simuladorResultados");
-      if (msg) msg.textContent = "Aún no se realizó ninguna búsqueda.";
-      if (list) list.innerHTML = "";
-    });
-  })();
-
-});
+  });
 
 
 
@@ -1137,45 +1143,70 @@ document.addEventListener('DOMContentLoaded', ()=>{
 })();
 
 
+// Cart qty/remove (delegación)
 
-/* 
-   OBJETOS + DOM
-*/
+(function bindCartQtyRemoveOnce(){
+  if (window.__pb_cart_qty_remove_bound) return;
+  window.__pb_cart_qty_remove_bound = true;
 
-function simuladorDOM(query) {
-  const texto = (query || "").trim().toLowerCase();
+  function removeOne(id) {
+    const beforeLen = cart.length;
 
-  const mensaje = document.getElementById("simuladorMensaje");
-  const lista = document.getElementById("simuladorResultados");
-  if (!mensaje || !lista) return;
+    cart = cart
+      .map((it) => (it.id === id ? { ...it, qty: (it.qty || 0) - 1 } : it))
+      .filter((it) => (it.qty || 0) > 0);
 
-  lista.innerHTML = "";
+    saveCart();
+    updateCart();
 
-  if (!texto) {
-    mensaje.textContent = "Escribí algo para buscar productos.";
-    showToastMessage("Ingresá una palabra para buscar.");
-    return;
+    const afterLen = cart.length;
+    if (afterLen < beforeLen) showToast("❌ Producto eliminado del carrito", "info");
+    else showToast("🔄 Cantidad actualizada", "info");
   }
 
-  const resultados = products.filter(p =>
-    (p.name || "").toLowerCase().includes(texto)
-  );
+  function removeItem(id) {
+    const beforeLen = cart.length;
+    cart = cart.filter((it) => it.id !== id);
 
-  if (resultados.length === 0) {
-    mensaje.textContent = "No se encontraron productos.";
-    const li = document.createElement("li");
-    li.className = "list-group-item";
-    li.textContent = "Probá con otro nombre.";
-    lista.appendChild(li);
-    return;
+    saveCart();
+    updateCart();
+
+    const afterLen = cart.length;
+    if (afterLen < beforeLen) showToast("❌ Producto eliminado del carrito", "info");
   }
 
-  mensaje.textContent = `Se encontraron ${resultados.length} productos.`;
+  document.addEventListener("click", (e) => {
+    const qtyBtn = e.target?.closest?.("[data-qty][data-id]");
+    if (qtyBtn) {
+      const id = qtyBtn.getAttribute("data-id");
+      const delta = qtyBtn.getAttribute("data-qty");
 
-  resultados.slice(0, 8).forEach(p => {
-    const li = document.createElement("li");
-    li.className = "list-group-item d-flex justify-content-between";
-    li.innerHTML = `<span>${p.name}</span><span>$ ${Number(p.price || 0).toLocaleString("es-AR")}</span>`;
-    lista.appendChild(li);
+      if (!id) return;
+
+      if (delta === "+1") {
+        // sumar 1 (similar a addToCart pero por id)
+        const idx = cart.findIndex((it) => it.id === id);
+        if (idx >= 0) {
+          cart[idx] = { ...cart[idx], qty: (cart[idx].qty || 0) + 1 };
+          saveCart();
+          updateCart();
+          showToast("🔄 Cantidad actualizada", "info");
+        }
+        return;
+      }
+
+      if (delta === "-1") {
+        removeOne(id);
+        return;
+      }
+    }
+
+    const rmBtn = e.target?.closest?.("[data-remove]");
+    if (rmBtn) {
+      const id = rmBtn.getAttribute("data-remove");
+      if (!id) return;
+      removeItem(id);
+    }
   });
-}
+})();
+

@@ -77,6 +77,10 @@
   <link rel="stylesheet" href="assets/css/theme.css?v=15">
   <link rel="stylesheet" href="assets/css/layout.css?v=2">
   <link rel="stylesheet" href="assets/css/components.css?v=9">
+
+  <link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css"/>
 </head>
 <body>
 
@@ -185,23 +189,7 @@
           <li role="none"><button type="button" class="dropdown-item" role="menuitem" data-aroma="Intenso">Intenso</button></li>
           <li role="none"><button type="button" class="dropdown-item" role="menuitem" data-aroma="Cítrico">Cítrico</button></li>
         </ul>
-      </div>
-<!-- SIMULADOR DOM -->
-<div class="p-3 border rounded mb-4 bg-white">
-  <h3 class="h6">Simulador (Consigna DOM)</h3>
-
-  <p id="simuladorMensaje" class="text-muted small">
-    Aún no se realizó ninguna búsqueda.
-  </p>
-
-  <button id="btnSimulador" type="button" class="btn btn-brand btn-sm">
-    Buscar producto (prompt)
-  </button>
-
-  <ul id="simuladorResultados" class="list-group mt-3"></ul>
-</div>
-
-      <!-- Productos dinámicos -->
+      </div><!-- Productos dinámicos -->
       <div id="perfumeria-groups" aria-live="polite"></div>
     </section>
 
@@ -398,7 +386,8 @@
   <script defer src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 
     <!-- App -->
-  <script defer src="assets/js/app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+<script defer src="assets/js/app.js"></script>
 
 
 
@@ -449,6 +438,8 @@
     </div>
   </div>
 </div>
+  <!-- Toastify -->
+</body>
 
 </body>
 </html>
